@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#00226C">
 <meta name="description" content="ResumFood : journal alimentaire, symptômes et stress, à montrer à son médecin.">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
@@ -17,12 +17,11 @@
 
 <a class="skip" href="#main">Aller au contenu</a>
 
-<!-- En-tête façon portail public : blanc, net, titre fort -->
 <header class="top">
   <div class="top__in">
     <div class="brand">
       <span class="brand__logo" aria-hidden="true">
-        <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="12" fill="none" stroke="#fff" stroke-width="3.4"/><path d="M18.5 24.5l4 4 7.5-8" fill="none" stroke="#2AAFD3" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 12v9m-2.5-9v5.5a2.5 2.5 0 005 0V12M7 21v15M41 12c-2.6 1.8-3 6.5-3 10h3v14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="12" fill="none" stroke="#fff" stroke-width="3.4"/><path class="brand__check" d="M18.5 24.5l4 4 7.5-8" fill="none" stroke="#2AAFD3" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 12v9m-2.5-9v5.5a2.5 2.5 0 005 0V12M7 21v15M41 12c-2.6 1.8-3 6.5-3 10h3v14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
       </span>
       <div>
         <p class="brand__name">ResumFood</p>
@@ -48,82 +47,26 @@
         </label>
         <button class="iconbtn" id="nextDay" aria-label="Jour suivant"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
-      <div class="progress" aria-hidden="true"><span id="progressBar"></span></div>
-      <p class="hero__hint" id="progressTxt">0 / 6 rubriques remplies</p>
+      <div class="hero__meta">
+        <div class="mealdots" id="mealDots" aria-hidden="true"></div>
+        <p class="hero__hint" id="progressTxt">0 / 4 repas notés</p>
+      </div>
     </div>
 
-    <div class="wrap">
+    <div class="wrap" id="journalWrap">
       <button class="linkbtn" id="goToday" hidden>Revenir à aujourd'hui</button>
+      <div id="meals"></div>
 
-      <h2 class="section-title">Repas</h2>
-
-      <article class="card meal" data-meal="matin">
-        <header class="card__head">
-          <span class="pict pict--sun" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.9 4.9l1.4 1.4m11.4 11.4l1.4 1.4M2 12h2m16 0h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg></span>
-          <h3 class="card__title">Petit-déjeuner</h3>
-          <input type="time" class="time" aria-label="Heure du petit-déjeuner">
-        </header>
-        <textarea rows="2" placeholder="Ex. : café, 2 tartines beurre-confiture, jus d'orange"></textarea>
-      </article>
-
-      <article class="card meal" data-meal="midi">
-        <header class="card__head">
-          <span class="pict pict--plate" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="6"/><path d="M3 4v5a1.5 1.5 0 003 0V4M4.5 9v11M21 4c-1.6 1-2 4-2 6h2v10"/></svg></span>
-          <h3 class="card__title">Déjeuner</h3>
-          <input type="time" class="time" aria-label="Heure du déjeuner">
-        </header>
-        <textarea rows="2" placeholder="Ex. : poulet, riz, haricots verts, yaourt"></textarea>
-      </article>
-
-      <article class="card meal" data-meal="gouter">
-        <header class="card__head">
-          <span class="pict pict--cup" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M4 9h13v5a5 5 0 01-5 5H9a5 5 0 01-5-5V9zM17 10h1.5a2.5 2.5 0 010 5H17M8 3c-.8 1 .8 2 0 3m4-3c-.8 1 .8 2 0 3"/></svg></span>
-          <h3 class="card__title">Goûter</h3>
-          <input type="time" class="time" aria-label="Heure du goûter">
-        </header>
-        <textarea rows="2" placeholder="Ex. : une pomme, une poignée d'amandes"></textarea>
-      </article>
-
-      <article class="card meal" data-meal="soir">
-        <header class="card__head">
-          <span class="pict pict--moon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M20 14.5A8 8 0 019.5 4a8 8 0 1010.5 10.5z"/></svg></span>
-          <h3 class="card__title">Dîner</h3>
-          <input type="time" class="time" aria-label="Heure du dîner">
-        </header>
-        <textarea rows="2" placeholder="Ex. : soupe de légumes, omelette, fromage"></textarea>
-      </article>
-
-      <h2 class="section-title">Ressenti</h2>
-
-      <article class="card" id="cardSymptoms">
+      <h2 class="section-title">En dehors des repas</h2>
+      <article class="card" id="extraCard">
         <header class="card__head">
           <span class="pict pict--alert" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 3l10 18H2L12 3z"/><path d="M12 10v5m0 3v.01"/></svg></span>
-          <h3 class="card__title">Symptômes</h3>
+          <div class="card__titles"><h3 class="card__title">Le reste de la journée</h3><p class="card__sub">Nuit, réveil, entre deux repas…</p></div>
         </header>
-        <div class="seg" role="radiogroup" aria-label="Avez-vous eu des symptômes ?">
-          <button role="radio" aria-checked="false" data-sym="false">Aucun</button>
-          <button role="radio" aria-checked="false" data-sym="true">Oui</button>
-        </div>
-        <textarea id="symText" rows="2" placeholder="Lesquels, à quel moment, combien de temps ? (ex. : ballonnements 1 h après le déjeuner)"></textarea>
+        <div id="extraFeel"></div>
       </article>
 
-      <article class="card" id="cardStress">
-        <header class="card__head">
-          <span class="pict pict--mind" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 21s-7.5-4.6-9.3-9.4C1.4 8 3.6 4.5 7.2 4.5c2 0 3.6 1.1 4.8 2.8 1.2-1.7 2.8-2.8 4.8-2.8 3.6 0 5.8 3.5 4.5 7.1C19.5 16.4 12 21 12 21z"/></svg></span>
-          <h3 class="card__title">Stress / contrariété</h3>
-        </header>
-        <div class="scale" role="radiogroup" aria-label="Niveau de stress de 0 à 5">
-          <button role="radio" aria-checked="false" data-lvl="0" class="l0"><b>0</b><small>Serein</small></button>
-          <button role="radio" aria-checked="false" data-lvl="1" class="l1"><b>1</b><small>Léger</small></button>
-          <button role="radio" aria-checked="false" data-lvl="2" class="l2"><b>2</b><small>Modéré</small></button>
-          <button role="radio" aria-checked="false" data-lvl="3" class="l3"><b>3</b><small>Marqué</small></button>
-          <button role="radio" aria-checked="false" data-lvl="4" class="l4"><b>4</b><small>Fort</small></button>
-          <button role="radio" aria-checked="false" data-lvl="5" class="l5"><b>5</b><small>Intense</small></button>
-        </div>
-        <textarea id="stressText" rows="2" placeholder="Que s'est-il passé ? (ex. : dispute au travail vers 15 h)"></textarea>
-      </article>
-
-      <p class="note">Les données s'enregistrent automatiquement, uniquement sur ce téléphone.</p>
+      <p class="note">Tout s'enregistre automatiquement, uniquement sur ce téléphone.</p>
     </div>
   </section>
 
@@ -134,6 +77,20 @@
       <p class="lead">Touchez un jour pour le consulter ou le modifier.</p>
       <div class="stats" id="histoStats"></div>
       <ul class="histo" id="histoList"></ul>
+    </div>
+  </section>
+
+  <!-- ===================== PISTES ===================== -->
+  <section class="view" id="view-pistes" aria-labelledby="t-pistes">
+    <div class="wrap">
+      <h1 class="page-title" id="t-pistes">Pistes</h1>
+      <p class="lead">Ce que vos données laissent apparaître. À discuter avec votre médecin : un lien n'est pas forcément une cause.</p>
+      <div class="chips" id="pistesRange">
+        <button class="chip" data-days="30">30 jours</button>
+        <button class="chip" data-days="90">90 jours</button>
+        <button class="chip is-on" data-days="0">Tout</button>
+      </div>
+      <div id="pistesBody"></div>
     </div>
   </section>
 
@@ -215,12 +172,11 @@
         <button class="btn btn--danger" id="wipe">Effacer toutes les données</button>
       </article>
 
-      <p class="note">ResumFood v1.0. Application personnelle, non officielle. Elle ne remplace pas un avis médical.</p>
+      <p class="note">ResumFood v2.0. Application personnelle, non officielle. Elle ne remplace pas un avis médical.</p>
     </div>
   </section>
 </main>
 
-<!-- Barre d'onglets du bas -->
 <nav class="tabs" aria-label="Navigation principale">
   <button class="tab is-active" data-view="journal" aria-current="page">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
@@ -229,6 +185,10 @@
   <button class="tab" data-view="histo">
     <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></svg>
     <span>Historique</span>
+  </button>
+  <button class="tab" data-view="pistes">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M7.5 13l2.2-3 2.1 2 2.7-4"/></svg>
+    <span>Pistes</span>
   </button>
   <button class="tab" data-view="export">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6zM14 2v6h6M12 11v7m-3-3l3 3 3-3"/></svg>
