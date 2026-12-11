@@ -1,6 +1,6 @@
 // ResumFood — service worker : l'appli marche hors ligne, et charge la dernière version dès qu'il y a du réseau.
 // Les caches sont préfixés « resumfood- » pour ne jamais toucher ceux de Tarpin Faim (même domaine).
-const C = 'resumfood-v2';
+const C = 'resumfood-v3';
 const SHELL = ['./', './index.html', './style.css', './app.js', './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/maskable-512.png', './icons/favicon-32.png'];
 self.addEventListener('install', e => {

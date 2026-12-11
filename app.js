@@ -176,10 +176,10 @@ function suggestions(slot, meal, q) {
     .sort((a, b) => (b.n * 3 + b.total) - (a.n * 3 + a.total) || b.last.localeCompare(a.last));
   for (const s of STARTERS[slot]) {
     const k = normKey(s);
-    if (list.length >= 16) break;
+    if (list.length >= 24) break;
     if (!have.has(k) && !FOODS.has(k) && (!nq || k.includes(nq))) list.push({ k, label: s, n: 0, total: 0, starter: true });
   }
-  return list.slice(0, 16);
+  return list.slice(0, 24);
 }
 function combos(slot, meal) {
   const have = new Set(meal.items.map(normKey)), out = [], seen = new Set();
@@ -233,9 +233,11 @@ const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls)
 const REDUCED = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const buzz = (ms = 8) => { try { navigator.vibrate && navigator.vibrate(ms); } catch { /* pas de vibreur */ } };
 let toastT;
-function toast(msg, warn) {
-  const t = $('#toast'); t.textContent = msg; t.classList.toggle('is-warn', !!warn); t.classList.add('is-on');
-  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('is-on'), warn ? 4200 : 2600);
+function toast(msg, warn, action) {
+  const t = $('#toast'); t.textContent = msg;
+  if (action) { const b = el('button', 'toast__act', esc(action.label)); b.addEventListener('click', () => { action.fn(); t.classList.remove('is-on'); buzz(); }); t.appendChild(b); }
+  t.classList.toggle('is-warn', !!warn); t.classList.toggle('has-act', !!action); t.classList.add('is-on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('is-on'), warn || action ? 4500 : 2600);
 }
 function setStatus(kind, txt) { const s = $('#saveStatus'); s.className = 'status ' + (kind ? 'is-' + kind : ''); s.textContent = txt; }
 function replay(node, cls) { node.classList.remove(cls); void node.offsetWidth; node.classList.add(cls); }
@@ -321,9 +323,14 @@ function buildFeel(root, get, label, onChange) {
 let cur = today();      // date affichée
 let entry = blank(cur); // données en cours d'édition
 let saveT = null;
+let TIP_DONE = true;
 let openSlot = null;    // repas déplié
 const mealUI = {};      // composants par moment
 let extraUI;
+let DAYMAP = new Map(); // jours enregistrés, pour le bandeau semaine
+
+const FOODS_PREVIEW = 9; // cartes visibles avant « Voir plus »
+const pendingFeel = m => mealFilled(m) && m.sym.has === null && !m.sym.tags.length;
 
 function buildMeal(slot) {
   const s = SLOTS.find(x => x.k === slot);
@@ -339,16 +346,21 @@ function buildMeal(slot) {
     <div class="collapse" id="body-${slot}"><div><div class="meal__inner">
       <p class="lbl">Dans mon assiette <label class="timewrap">à <input type="time" class="time" aria-label="Heure du repas"></label></p>
       <ul class="plate" aria-live="polite"></ul>
-      <div class="adder"><input type="text" class="q" placeholder="Ajouter un aliment…" enterkeyhint="done" autocomplete="off" aria-label="Ajouter un aliment"><button class="addbtn" aria-label="Ajouter">${ICON_PLUS}</button></div>
-      <div class="combos-wrap"><p class="lbl">En un geste</p><div class="combos"></div></div>
-      <p class="lbl rail-lbl">Vos habituels</p>
-      <div class="rail"></div>
-      <textarea rows="1" class="note-in m-note" placeholder="Précisions (quantités, marque, fait maison…)"></textarea>
+      <div class="adder"><input type="text" class="q" placeholder="Rechercher ou ajouter un aliment…" enterkeyhint="done" autocomplete="off" aria-label="Rechercher ou ajouter un aliment"><button class="addbtn" aria-label="Ajouter">${ICON_PLUS}</button></div>
+      <div class="combos-wrap"><p class="lbl">Repas entier en 1 geste</p><div class="combos"></div></div>
+      <p class="lbl foods-lbl">Vos habituels</p>
+      <div class="foods"></div>
+      <button class="linkbtn more" hidden></button>
+      <button class="linkbtn addnote">+ Ajouter une précision (quantité, marque…)</button>
+      <div class="collapse c-note"><div><textarea rows="2" class="note-in m-note" placeholder="Précisions (quantités, marque, fait maison…)"></textarea></div></div>
       <div class="feel"></div>
+      <button class="btn btn--primary done">${ICON_CHECK}<span>Valider ce repas</span></button>
     </div></div></div>`;
   const $c = s => card.querySelector(s);
-  const head = $c('.meal__head'), body = $c('.collapse'), plate = $c('.plate'), q = $c('.q'), rail = $c('.rail'), cmb = $c('.combos'), note = $c('.m-note'), time = $c('.time');
+  const head = $c('.meal__head'), body = $c('.collapse'), plate = $c('.plate'), q = $c('.q'), foods = $c('.foods'), more = $c('.more'),
+    cmb = $c('.combos'), note = $c('.m-note'), noteBox = $c('.c-note'), addNote = $c('.addnote'), time = $c('.time');
   const meal = () => entry.meals[slot];
+  let showAll = false;
 
   function add(label, fromEl) {
     const v = cleanLabel(label); if (!v) return;
@@ -358,57 +370,69 @@ function buildMeal(slot) {
     if (!m.time && cur === today()) { m.time = nowHM(); time.value = m.time; } // heure auto : on peut la corriger
     buzz();
     renderPlate(normKey(v));
-    const chip = plate.lastElementChild;
-    fly(fromEl, chip, emoji(v));
+    fly(fromEl, plate.lastElementChild, emoji(v));
     renderSuggest(); renderCombos(); refreshHead(); scheduleSave();
     const r = RISK.get(normKey(v));
     if (r) toast(`À surveiller : ${v} a été suivi de symptômes ${r.withSym} fois sur ${r.eaten}.`, true);
   }
   function remove(k) {
-    const m = meal(), li = plate.querySelector(`[data-k="${CSS.escape(k)}"]`);
-    m.items = m.items.filter(i => normKey(i) !== k);
+    const m = meal(), idx = m.items.findIndex(i => normKey(i) === k); if (idx < 0) return;
+    const label = m.items[idx], day = entry.date, li = plate.querySelector(`[data-k="${CSS.escape(k)}"]`);
+    m.items.splice(idx, 1);
     buzz(); scheduleSave(); refreshHead(); renderSuggest(); renderCombos();
     if (li && !REDUCED) li.animate([{ transform: 'scale(1)', opacity: 1 }, { transform: 'scale(.3)', opacity: 0 }], { duration: 180, easing: 'ease-in' }).onfinish = () => renderPlate();
     else renderPlate();
+    // Filet de sécurité : on peut annuler
+    toast(`${label} retiré`, false, { label: 'Annuler', fn: () => {
+      if (entry.date !== day) return;
+      const mm = meal(); if (mm.items.some(i => normKey(i) === k)) return;
+      mm.items.splice(Math.min(idx, mm.items.length), 0, label);
+      renderPlate(k); renderSuggest(); renderCombos(); refreshHead(); scheduleSave();
+    } });
   }
   function renderPlate(fresh) {
     const m = meal();
     plate.innerHTML = m.items.length ? m.items.map(i => {
       const k = normKey(i);
       return `<li data-k="${esc(k)}" class="${RISK.has(k) ? 'is-risk' : ''}" style="${k === fresh ? '' : 'animation:none'}">${emoji(i)} ${esc(i)}<button class="x" aria-label="Retirer ${esc(i)}">${ICON_X}</button></li>`;
-    }).join('') : '<li class="plate__empty" style="animation:none;background:none;border:0;padding:0">Touchez une carte ou tapez un aliment.</li>';
+    }).join('') : '<li class="plate__empty">Touchez un aliment ci-dessous ou tapez-le.</li>';
   }
   function renderSuggest() {
+    const typing = !!q.value.trim(), typed = cleanLabel(q.value);
     const list = suggestions(slot, meal(), q.value.trim());
-    const typed = cleanLabel(q.value);
     const exact = typed && list.some(f => normKey(f.label) === normKey(typed));
-    rail.innerHTML = (typed && !exact ? `<button class="food food--new" data-label="${esc(typed)}"><span class="food__emo">${emoji(typed)}</span><span class="food__name">Ajouter « ${esc(typed)} »</span></button>` : '')
-      + list.map((f, i) => {
+    const shown = typing || showAll ? list : list.slice(0, FOODS_PREVIEW);
+    foods.innerHTML = (typed && !exact ? `<button class="pill pill--new" data-label="${esc(typed)}"><span class="e">${ICON_PLUS}</span>Ajouter « ${esc(typed)} »</button>` : '')
+      + shown.map((f, i) => {
         const r = RISK.get(f.k);
-        return `<button class="food" data-label="${esc(f.label)}" style="--i:${i}">${r ? '<span class="food__risk" title="À surveiller">!</span>' : ''}<span class="food__emo">${emoji(f.label)}</span><span class="food__name">${esc(f.label)}</span><span class="food__n">${f.total ? `${f.total} fois` : 'suggestion'}</span></button>`;
-      }).join('');
-    $c('.rail-lbl').textContent = q.value.trim() ? 'Résultats' : 'Vos habituels';
+        return `<button class="pill ${r ? 'is-risk' : ''}" data-label="${esc(f.label)}" style="--i:${i}"><span class="e">${emoji(f.label)}</span>${esc(f.label)}${f.total ? `<small>${f.total}</small>` : ''}${r ? '<i class="pill__risk" title="À surveiller">!</i>' : ''}</button>`;
+      }).join('')
+      + (typing && !list.length && !typed ? '' : '');
+    $c('.foods-lbl').textContent = typing ? 'Résultats' : (FOODS.size ? 'Vos habituels' : 'Suggestions');
+    more.hidden = typing || list.length <= FOODS_PREVIEW;
+    more.textContent = showAll ? 'Voir moins' : `Voir plus (${list.length - FOODS_PREVIEW})`;
+    $c('.combos-wrap').classList.toggle('is-hidden', typing);
   }
   function renderCombos() {
     const list = combos(slot, meal());
     $c('.combos-wrap').hidden = !list.length;
-    cmb.innerHTML = list.map((c, i) => `<button class="combo" data-i="${i}"><b>${esc(c.title)}</b><span>${c.items.map(i => esc(i)).join(' · ')}</span></button>`).join('');
+    cmb.innerHTML = list.map((c, i) => `<button class="combo" data-i="${i}"><b>${esc(c.title)}</b><span>${c.items.map(x => emoji(x) + ' ' + esc(x)).join(' · ')}</span></button>`).join('');
     cmb.querySelectorAll('.combo').forEach(b => b.addEventListener('click', () => {
       const c = list[+b.dataset.i], have = new Set(meal().items.map(normKey));
       c.items.filter(i => !have.has(normKey(i))).forEach((i, n) => setTimeout(() => add(i, b), n * 90));
     }));
   }
   function refreshHead() {
-    const m = meal();
-    const sum = $c('.meal__sum');
+    const m = meal(), sum = $c('.meal__sum');
     sum.textContent = m.items.length ? m.items.join(' · ') : (m.note.trim() || 'Touchez pour remplir');
     sum.classList.toggle('is-empty', !mealFilled(m));
     const b = [];
-    if (symOf(m)) b.push('<span class="badge badge--sym">Symptômes</span>');
-    else if (m.sym.has === false) b.push('<span class="badge badge--ok">OK</span>');
-    if (m.stress.level !== null) b.push(`<span class="badge badge--s">${m.stress.level}/5</span>`);
+    if (symOf(m)) b.push(`<span class="badge badge--sym">${m.sym.tags.length ? esc(m.sym.tags.slice(0, 2).join(', ')) + (m.sym.tags.length > 2 ? '…' : '') : 'Symptômes'}</span>`);
+    else if (m.sym.has === false) b.push('<span class="badge badge--ok">Aucun symptôme</span>');
+    else if (pendingFeel(m)) b.push('<span class="badge badge--ask">Ressenti ?</span>');
+    if (m.stress.level !== null) b.push(`<span class="badge badge--s">Stress ${m.stress.level}/5</span>`);
     $c('.meal__badges').innerHTML = b.join('');
-    card.classList.toggle('is-filled', mealFilled(m));
+    card.classList.toggle('is-filled', mealFilled(m) && !pendingFeel(m));
     refreshProgress();
   }
   function setOpen(open) {
@@ -416,33 +440,58 @@ function buildMeal(slot) {
     head.setAttribute('aria-expanded', String(open));
   }
 
-  head.addEventListener('click', () => {
-    const open = openSlot !== slot;
-    Object.values(mealUI).forEach(u => u.setOpen(false));
-    openSlot = open ? slot : null; setOpen(open); buzz(5);
-    if (open) setTimeout(() => card.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' }), 120);
-  });
+  head.addEventListener('click', () => { openMeal(openSlot === slot ? null : slot); buzz(5); });
   plate.addEventListener('click', e => { const x = e.target.closest('.x'); if (x) remove(x.parentElement.dataset.k); });
-  rail.addEventListener('click', e => {
-    const b = e.target.closest('.food'); if (!b) return;
-    add(b.dataset.label, b); q.value = ''; renderSuggest();
+  foods.addEventListener('click', e => {
+    const b = e.target.closest('.pill'); if (!b) return;
+    add(b.dataset.label, b); if (q.value) { q.value = ''; } renderSuggest();
   });
+  more.addEventListener('click', () => { showAll = !showAll; renderSuggest(); });
   const submit = () => { const v = q.value.trim(); if (v) { splitItems(v).forEach(i => add(i, q)); q.value = ''; renderSuggest(); } };
   q.addEventListener('input', renderSuggest);
   q.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); submit(); } });
+  // Le clavier mobile cache le bas de l'écran : on remonte le champ en haut
+  q.addEventListener('focus', () => setTimeout(() => q.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' }), 300));
   $c('.addbtn').addEventListener('click', submit);
+  addNote.addEventListener('click', () => { noteBox.classList.add('is-open'); addNote.hidden = true; setTimeout(() => note.focus(), 200); });
   note.addEventListener('input', () => { meal().note = note.value; refreshHead(); scheduleSave(); });
   time.addEventListener('input', () => { meal().time = time.value; scheduleSave(); });
   const feel = buildFeel($c('.feel'), meal, 'Ressenti après ce repas', () => { refreshHead(); scheduleSave(); });
+  $c('.done').addEventListener('click', () => {
+    const m = meal();
+    if (pendingFeel(m)) {
+      const seg = $c('.feel .seg');
+      seg.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'center' });
+      replay(seg, 'attn'); buzz(30);
+      toast('Un symptôme ? Touchez « Aucun symptôme » si tout va bien.');
+      return;
+    }
+    const i = SLOTS.findIndex(x => x.k === slot);
+    const next = SLOTS.slice(i + 1).find(x => !mealFilled(entry.meals[x.k]));
+    buzz(12); openMeal(next ? next.k : null, true);
+    if (!next) toast(mealFilled(m) ? 'Repas enregistré ✓' : 'Repas fermé');
+  });
 
   function update() {
     const m = meal();
+    showAll = false;
     renderPlate(); renderSuggest(); renderCombos();
     if (document.activeElement !== note) note.value = m.note;
+    const hasNote = !!m.note.trim();
+    noteBox.classList.toggle('is-open', hasNote); addNote.hidden = hasNote;
     time.value = m.time;
     feel.update(); refreshHead();
   }
   return { el: card, update, setOpen };
+}
+
+// Ouvre un seul repas à la fois et l'amène en haut de l'écran
+function openMeal(k, fromDone) {
+  const prev = openSlot;
+  openSlot = k;
+  for (const s of SLOTS) mealUI[s.k].setOpen(s.k === k);
+  const target = k ? mealUI[k].el : (fromDone && prev ? mealUI[prev].el : null);
+  if (target) setTimeout(() => target.scrollIntoView({ behavior: REDUCED ? 'auto' : 'smooth', block: 'start' }), k ? 140 : 60);
 }
 
 async function loadDay(date, dir) {
@@ -452,6 +501,7 @@ async function loadDay(date, dir) {
   const [e, y, days] = await Promise.all([getDay(date), getDay(addDays(date, -1)), allDays()]);
   entry = e || blank(date);
   YESTERDAY = y;
+  DAYMAP = new Map(days.map(d => [d.date, d]));
   learn(days.filter(d => d.date !== date));
   // repas déplié par défaut : celui de l'heure actuelle (aujourd'hui) ou le premier vide
   if (prev !== date || openSlot === null) {
@@ -470,6 +520,7 @@ function render() {
   $('#nextDay').disabled = cur >= t;
   $('#goToday').hidden = cur === t;
   for (const s of SLOTS) { mealUI[s.k].update(); mealUI[s.k].setOpen(openSlot === s.k); }
+  $('#tip').hidden = !!TIP_DONE;
   extraUI.update();
   refreshProgress();
   setStatus(entry.updatedAt ? 'ok' : '', entry.updatedAt ? 'Enregistré' : '');
@@ -477,9 +528,22 @@ function render() {
 
 function refreshProgress() {
   const n = SLOTS.filter(s => mealFilled(entry.meals[s.k])).length;
-  $('#mealDots').innerHTML = SLOTS.map(s => { const m = entry.meals[s.k]; return `<i class="${mealFilled(m) ? 'on' : ''} ${symOf(m) ? 'sym' : ''}"></i>`; }).join('');
+  const pend = SLOTS.filter(s => pendingFeel(entry.meals[s.k])).length;
   const nsym = SLOTS.filter(s => symOf(entry.meals[s.k])).length + (symOf(entry.extra) ? 1 : 0);
-  $('#progressTxt').textContent = `${n} / 4 repas notés` + (nsym ? ` · ${nsym} moment${nsym > 1 ? 's' : ''} avec symptômes` : '');
+  $('#progressTxt').textContent = n === 4 && !pend ? 'Journée complète ✓'
+    : `${n} / 4 repas notés` + (pend ? ` · ${pend} ressenti${pend > 1 ? 's' : ''} à compléter` : nsym ? ` · ${nsym} moment${nsym > 1 ? 's' : ''} avec symptômes` : '');
+  renderWeek();
+}
+// Bandeau semaine : un anneau par jour (repas notés) + point orange si symptômes
+function renderWeek() {
+  const t = today(), d0 = parse(cur), dow = (d0.getDay() + 6) % 7, mon = addDays(cur, -dow);
+  $('#week').innerHTML = Array.from({ length: 7 }, (_, i) => {
+    const d = addDays(mon, i), e = d === cur ? entry : DAYMAP.get(d);
+    const n = e ? SLOTS.filter(s => mealFilled(e.meals[s.k])).length : 0;
+    const sym = e && (SLOTS.some(s => symOf(e.meals[s.k])) || symOf(e.extra));
+    return `<button class="wd ${d === cur ? 'is-cur' : ''} ${d === t ? 'is-today' : ''}" data-d="${d}" ${d > t ? 'disabled' : ''} style="--p:${n / 4}" aria-label="${fmtDayMonth(d)}, ${n} repas sur 4"${d === cur ? ' aria-current="date"' : ''}>
+      <small>${'LMMJVSD'[i]}</small><span class="wd__ring"><b>${parse(d).getDate()}</b></span><i class="${sym ? 'sym' : ''}"></i></button>`;
+  }).join('');
 }
 
 // Sauvegarde automatique, 400 ms après la dernière action (« debounce »)
@@ -507,6 +571,12 @@ function bindJournal() {
   for (const s of SLOTS) { mealUI[s.k] = buildMeal(s.k); box.appendChild(mealUI[s.k].el); }
   extraUI = buildFeel($('#extraFeel'), () => entry.extra, 'Ressenti', () => { refreshProgress(); scheduleSave(); });
 
+  $('#week').addEventListener('click', e => { const b = e.target.closest('.wd'); if (b && !b.disabled && b.dataset.d !== cur) { buzz(5); loadDay(b.dataset.d, b.dataset.d > cur ? 1 : -1); } });
+  $('#tipOk').addEventListener('click', async () => {
+    TIP_DONE = true; await setMeta('tipDone', true);
+    const t = $('#tip');
+    if (REDUCED) t.hidden = true; else t.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.96)' }], { duration: 200 }).onfinish = () => { t.hidden = true; };
+  });
   $('#prevDay').addEventListener('click', () => loadDay(addDays(cur, -1), -1));
   $('#nextDay').addEventListener('click', () => { if (cur < today()) loadDay(addDays(cur, 1), 1); });
   $('#goToday').addEventListener('click', () => loadDay(today(), 1));
@@ -528,7 +598,7 @@ function bindJournal() {
    ========================================================= */
 const ORDER = ['journal', 'histo', 'pistes', 'export', 'settings'];
 let curView = 'journal';
-async function show(view) {
+async function show(view, fromPop) {
   if (view === curView) return;
   await flushSave();
   const dir = ORDER.indexOf(view) > ORDER.indexOf(curView) ? 'in-right' : 'in-left';
@@ -536,6 +606,12 @@ async function show(view) {
   $$('.view').forEach(v => v.classList.toggle('is-active', v.id === 'view-' + view));
   $$('.tab').forEach(t => { const on = t.dataset.view === view; t.classList.toggle('is-active', on); on ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current'); });
   replay($('#view-' + view), dir);
+  // Bouton retour d'Android : revient au Journal au lieu de quitter l'appli
+  if (!fromPop) {
+    if (view === 'journal') { if (history.state && history.state.v) history.back(); }
+    else if (history.state && history.state.v) history.replaceState({ v: view }, '');
+    else history.pushState({ v: view }, '');
+  }
   window.scrollTo(0, 0); buzz(5);
   if (view === 'histo') renderHisto();
   if (view === 'pistes') renderPistes();
@@ -546,6 +622,7 @@ async function show(view) {
 /* =========================================================
    10. Vue « Historique »
    ========================================================= */
+let HFILTER = 'all';
 async function renderHisto() {
   const days = (await allDays()).sort((a, b) => b.date.localeCompare(a.date));
   const list = $('#histoList');
@@ -555,7 +632,11 @@ async function renderHisto() {
   $('#histoStats').innerHTML = [[days.length, 'jours remplis'], [symDays, 'avec symptômes'], [avg, 'stress moyen /5']]
     .map(([v, l], i) => `<div class="stat" style="--i:${i}"><b>${v}</b><span>${l}</span></div>`).join('');
   if (!days.length) { list.innerHTML = '<li class="empty">Aucun jour enregistré pour l\'instant.<br>Commencez par l\'onglet Journal.</li>'; return; }
-  list.innerHTML = days.map((e, i) => {
+  const shown = days.filter(e => HFILTER === 'all' ? true
+    : HFILTER === 'sym' ? SLOTS.some(s => symOf(e.meals[s.k])) || symOf(e.extra)
+    : [...SLOTS.map(s => e.meals[s.k].stress.level), e.extra.stress.level].some(l => l !== null && l >= 3));
+  if (!shown.length) { list.innerHTML = '<li class="empty">Aucun jour ne correspond à ce filtre.</li>'; return; }
+  list.innerHTML = shown.map((e, i) => {
     const d = parse(e.date);
     const dots = SLOTS.map(s => { const m = e.meals[s.k]; return `<i class="${mealFilled(m) ? 'on' : ''} ${symOf(m) ? 'sym' : ''}"></i>`; }).join('');
     const sub = SLOTS.map(s => e.meals[s.k].items.join(', ')).filter(Boolean).join(' · ') || 'Aucun repas noté';
@@ -955,8 +1036,13 @@ async function bindSettings() {
    16. Démarrage
    ========================================================= */
 $$('.tab').forEach(t => t.addEventListener('click', () => show(t.dataset.view)));
+window.addEventListener('popstate', () => show((history.state && history.state.v) || 'journal', true));
+$$('#histoFilter .chip').forEach(c => c.addEventListener('click', () => {
+  HFILTER = c.dataset.f; $$('#histoFilter .chip').forEach(x => x.classList.toggle('is-on', x === c)); buzz(5); renderHisto();
+}));
 bindJournal();
 bindExport();
 bindSettings();
+getMeta('tipDone').then(v => { TIP_DONE = !!v; $('#tip').hidden = TIP_DONE; });
 loadDay(today());
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' }).catch(() => {});

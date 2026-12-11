@@ -47,14 +47,21 @@
         </label>
         <button class="iconbtn" id="nextDay" aria-label="Jour suivant"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
       </div>
-      <div class="hero__meta">
-        <div class="mealdots" id="mealDots" aria-hidden="true"></div>
-        <p class="hero__hint" id="progressTxt">0 / 4 repas notés</p>
-      </div>
+      <div class="week" id="week" role="group" aria-label="Jours de la semaine"></div>
+      <p class="hero__hint" id="progressTxt">0 / 4 repas notés</p>
     </div>
 
     <div class="wrap" id="journalWrap">
       <button class="linkbtn" id="goToday" hidden>Revenir à aujourd'hui</button>
+      <article class="card tip" id="tip" hidden>
+        <h2 class="card__title">Comment ça marche</h2>
+        <ol>
+          <li>Touchez un repas pour l'ouvrir.</li>
+          <li>Touchez vos aliments : l'appli apprend vos habitudes au fil des jours.</li>
+          <li>Notez votre ressenti, <b>même quand tout va bien</b> : c'est ce qui fait apparaître les pistes.</li>
+        </ol>
+        <button class="btn btn--secondary" id="tipOk">Compris</button>
+      </article>
       <div id="meals"></div>
 
       <h2 class="section-title">En dehors des repas</h2>
@@ -76,6 +83,11 @@
       <h1 class="page-title" id="t-histo">Historique</h1>
       <p class="lead">Touchez un jour pour le consulter ou le modifier.</p>
       <div class="stats" id="histoStats"></div>
+      <div class="chips" id="histoFilter">
+        <button class="chip is-on" data-f="all">Tous</button>
+        <button class="chip" data-f="sym">Avec symptômes</button>
+        <button class="chip" data-f="stress">Stress ≥ 3</button>
+      </div>
       <ul class="histo" id="histoList"></ul>
     </div>
   </section>
@@ -172,7 +184,7 @@
         <button class="btn btn--danger" id="wipe">Effacer toutes les données</button>
       </article>
 
-      <p class="note">ResumFood v2.0. Application personnelle, non officielle. Elle ne remplace pas un avis médical.</p>
+      <p class="note">ResumFood v2.1. Application personnelle, non officielle. Elle ne remplace pas un avis médical.</p>
     </div>
   </section>
 </main>
