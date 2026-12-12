@@ -1,4 +1,4 @@
-/* ResumFood v2 — journal alimentaire, symptômes et stress.
+/* ResumFood v3 — journal alimentaire, symptômes et stress.
    Tout est stocké localement (IndexedDB). Aucune donnée n'est envoyée sur Internet.
    Aucune librairie : l'export PDF et JPG est dessiné sur <canvas>. */
 'use strict';
@@ -89,7 +89,8 @@ const dedupe = arr => { const seen = new Set(); return arr.filter(x => { const k
 const splitItems = t => dedupe(t.split(/[,;+\n·]|\bet\b/).map(x => x.trim()).filter(Boolean).map(cleanLabel));
 
 const blankFeel = () => ({ sym: { has: null, tags: [], text: '' }, stress: { level: null, text: '' } });
-const blankMeal = () => ({ items: [], note: '', time: '', ...blankFeel() });
+const blankMeal = () => ({ items: [], note: '', time: '', skipped: false, skipReason: '', ...blankFeel() });
+const SKIP_REASONS = ['Pas faim', 'Pas le temps', 'Nausée', 'Volontaire', 'Oubli'];
 const blank = date => ({ date, v: 2, meals: Object.fromEntries(SLOTS.map(s => [s.k, blankMeal()])), extra: blankFeel(), updatedAt: 0 });
 
 function normFeel(f) {
@@ -105,6 +106,7 @@ function normalize(d) {
   for (const s of SLOTS) {
     const m = (d.meals || {})[s.k] || {}, o = out.meals[s.k];
     o.time = str(m.time);
+    o.skipped = m.skipped === true; o.skipReason = str(m.skipReason).slice(0, 40);
     if (Array.isArray(m.items)) { o.items = dedupe(m.items.filter(x => typeof x === 'string').map(cleanLabel)); o.note = str(m.note); }
     else o.items = splitItems(str(m.text)); // v1 : « café, tartines » devient deux aliments
     Object.assign(o, normFeel(m));
@@ -115,7 +117,8 @@ function normalize(d) {
 }
 const feelEmpty = f => f.sym.has === null && !f.sym.tags.length && !f.sym.text.trim() && f.stress.level === null && !f.stress.text.trim();
 const mealFilled = m => m.items.length > 0 || !!m.note.trim();
-const mealEmpty = m => !mealFilled(m) && !m.time && feelEmpty(m);
+const mealDone = m => mealFilled(m) || m.skipped; // repas renseigné : mangé OU sauté
+const mealEmpty = m => !mealFilled(m) && !m.time && !m.skipped && feelEmpty(m);
 const isEmpty = e => SLOTS.every(s => mealEmpty(e.meals[s.k])) && feelEmpty(e.extra);
 const symOf = f => f.sym.has === true || f.sym.tags.length > 0;
 
@@ -211,6 +214,9 @@ function insights(days) {
       f.eaten++; if (sym) f.withSym++; foods.set(k, f);
     }
   }
+  const skipped = { n: 0, bySlot: SLOTS.map(s => ({ label: s.label, n: 0 })), reasons: new Map() };
+  for (const d of days) SLOTS.forEach((s, i) => { const m = d.meals[s.k]; if (!m.skipped) return; skipped.n++; skipped.bySlot[i].n++; if (m.skipReason) skipped.reasons.set(m.skipReason, (skipped.reasons.get(m.skipReason) || 0) + 1); });
+  skipped.reasons = [...skipped.reasons.entries()].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n);
   for (const d of days) for (const t of d.extra.sym.tags) { const k = normKey(t), o = tags.get(k) || { label: t, n: 0 }; o.n++; tags.set(k, o); }
   const list = [...foods.values()].map(f => ({ ...f, rate: f.withSym / f.eaten }));
   return {
@@ -219,7 +225,7 @@ function insights(days) {
     safe: list.filter(f => f.withSym === 0 && f.eaten >= 3).sort((a, b) => b.eaten - a.eaten),
     tags: [...tags.values()].sort((a, b) => b.n - a.n),
     slots: SLOTS.map(s => ({ label: s.label, ...slotStat[s.k] })),
-    hi, lo,
+    hi, lo, skipped,
   };
 }
 
@@ -344,7 +350,14 @@ function buildMeal(slot) {
       ${ICON_CHEV}
     </button>
     <div class="collapse" id="body-${slot}"><div><div class="meal__inner">
-      <p class="lbl">Dans mon assiette <label class="timewrap">à <input type="time" class="time" aria-label="Heure du repas"></label></p>
+      <div class="mealtop">
+        <label class="timewrap">à <input type="time" class="time" aria-label="Heure du repas"></label>
+        <button class="skipbtn" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M6.5 17.5l11-11"/></svg>Je n'ai pas mangé</button>
+      </div>
+      <div class="collapse c-skip"><div><div class="skipzone"><b>Repas sauté</b><p>Pour quelle raison ? (facultatif)</p>
+        <div class="reasons">${SKIP_REASONS.map(r => `<button class="tag" data-r="${r}" aria-pressed="false">${r}</button>`).join('')}</div></div></div></div>
+      <div class="collapse c-food is-open"><div>
+      <p class="lbl">Dans mon assiette</p>
       <ul class="plate" aria-live="polite"></ul>
       <div class="adder"><input type="text" class="q" placeholder="Rechercher ou ajouter un aliment…" enterkeyhint="done" autocomplete="off" aria-label="Rechercher ou ajouter un aliment"><button class="addbtn" aria-label="Ajouter">${ICON_PLUS}</button></div>
       <div class="combos-wrap"><p class="lbl">Repas entier en 1 geste</p><div class="combos"></div></div>
@@ -353,6 +366,7 @@ function buildMeal(slot) {
       <button class="linkbtn more" hidden></button>
       <button class="linkbtn addnote">+ Ajouter une précision (quantité, marque…)</button>
       <div class="collapse c-note"><div><textarea rows="2" class="note-in m-note" placeholder="Précisions (quantités, marque, fait maison…)"></textarea></div></div>
+      </div></div>
       <div class="feel"></div>
       <button class="btn btn--primary done">${ICON_CHECK}<span>Valider ce repas</span></button>
     </div></div></div>`;
@@ -366,6 +380,7 @@ function buildMeal(slot) {
     const v = cleanLabel(label); if (!v) return;
     const m = meal();
     if (m.items.some(i => normKey(i) === normKey(v))) { toast(`${v} est déjà dans ce repas`); return; }
+    if (m.skipped) { m.skipped = false; m.skipReason = ''; renderSkip(); }
     m.items.push(v);
     if (!m.time && cur === today()) { m.time = nowHM(); time.value = m.time; } // heure auto : on peut la corriger
     buzz();
@@ -424,15 +439,18 @@ function buildMeal(slot) {
   }
   function refreshHead() {
     const m = meal(), sum = $c('.meal__sum');
-    sum.textContent = m.items.length ? m.items.join(' · ') : (m.note.trim() || 'Touchez pour remplir');
-    sum.classList.toggle('is-empty', !mealFilled(m));
+    sum.textContent = m.skipped ? 'Pas mangé' + (m.skipReason ? ' · ' + m.skipReason : '')
+      : m.items.length ? m.items.join(' · ') : (m.note.trim() || 'Touchez pour remplir');
+    sum.classList.toggle('is-empty', !mealDone(m));
     const b = [];
     if (symOf(m)) b.push(`<span class="badge badge--sym">${m.sym.tags.length ? esc(m.sym.tags.slice(0, 2).join(', ')) + (m.sym.tags.length > 2 ? '…' : '') : 'Symptômes'}</span>`);
     else if (m.sym.has === false) b.push('<span class="badge badge--ok">Aucun symptôme</span>');
     else if (pendingFeel(m)) b.push('<span class="badge badge--ask">Ressenti ?</span>');
     if (m.stress.level !== null) b.push(`<span class="badge badge--s">Stress ${m.stress.level}/5</span>`);
+    if (m.skipped) b.unshift('<span class="badge badge--skip">Repas sauté</span>');
     $c('.meal__badges').innerHTML = b.join('');
     card.classList.toggle('is-filled', mealFilled(m) && !pendingFeel(m));
+    card.classList.toggle('is-skipped', m.skipped);
     refreshProgress();
   }
   function setOpen(open) {
@@ -440,6 +458,31 @@ function buildMeal(slot) {
     head.setAttribute('aria-expanded', String(open));
   }
 
+  function renderSkip() {
+    const m = meal();
+    $c('.skipbtn').setAttribute('aria-pressed', String(m.skipped));
+    $c('.c-skip').classList.toggle('is-open', m.skipped);
+    $c('.c-food').classList.toggle('is-open', !m.skipped);
+    card.querySelectorAll('.reasons .tag').forEach(b => b.setAttribute('aria-pressed', String(m.skipReason === b.dataset.r)));
+  }
+  $c('.skipbtn').addEventListener('click', () => {
+    const m = meal(), day = entry.date;
+    if (m.skipped) { m.skipped = false; m.skipReason = ''; }
+    else {
+      const prevItems = m.items.slice();
+      m.skipped = true; m.items = [];
+      if (cur === today() && !m.time) { m.time = nowHM(); time.value = m.time; }
+      if (prevItems.length) toast('Repas marqué comme sauté', false, { label: 'Annuler', fn: () => {
+        if (entry.date !== day) return; const mm = meal(); mm.skipped = false; mm.skipReason = ''; mm.items = prevItems; update(); scheduleSave();
+      } });
+    }
+    buzz(12); renderSkip(); renderPlate(); renderSuggest(); renderCombos(); refreshHead(); scheduleSave();
+  });
+  card.querySelector('.reasons').addEventListener('click', e => {
+    const b = e.target.closest('.tag'); if (!b) return;
+    const m = meal(); m.skipReason = m.skipReason === b.dataset.r ? '' : b.dataset.r;
+    buzz(); renderSkip(); refreshHead(); scheduleSave();
+  });
   head.addEventListener('click', () => { openMeal(openSlot === slot ? null : slot); buzz(5); });
   plate.addEventListener('click', e => { const x = e.target.closest('.x'); if (x) remove(x.parentElement.dataset.k); });
   foods.addEventListener('click', e => {
@@ -467,9 +510,9 @@ function buildMeal(slot) {
       return;
     }
     const i = SLOTS.findIndex(x => x.k === slot);
-    const next = SLOTS.slice(i + 1).find(x => !mealFilled(entry.meals[x.k]));
+    const next = SLOTS.slice(i + 1).find(x => !mealDone(entry.meals[x.k]));
     buzz(12); openMeal(next ? next.k : null, true);
-    if (!next) toast(mealFilled(m) ? 'Repas enregistré ✓' : 'Repas fermé');
+    if (!next) toast(mealDone(m) ? 'Repas enregistré ✓' : 'Repas fermé');
   });
 
   function update() {
@@ -480,7 +523,7 @@ function buildMeal(slot) {
     const hasNote = !!m.note.trim();
     noteBox.classList.toggle('is-open', hasNote); addNote.hidden = hasNote;
     time.value = m.time;
-    feel.update(); refreshHead();
+    renderSkip(); feel.update(); refreshHead();
   }
   return { el: card, update, setOpen };
 }
@@ -506,7 +549,7 @@ async function loadDay(date, dir) {
   // repas déplié par défaut : celui de l'heure actuelle (aujourd'hui) ou le premier vide
   if (prev !== date || openSlot === null) {
     const h = new Date().getHours() + new Date().getMinutes() / 60;
-    openSlot = date === t ? [...SLOTS].reverse().find(s => h >= s.from).k : (SLOTS.find(s => !mealFilled(entry.meals[s.k])) || SLOTS[0]).k;
+    openSlot = date === t ? [...SLOTS].reverse().find(s => h >= s.from).k : (SLOTS.find(s => !mealDone(entry.meals[s.k])) || SLOTS[0]).k;
   }
   render();
   if (dir) replay($('#journalWrap'), dir > 0 ? 'in-right' : 'in-left');
@@ -527,11 +570,14 @@ function render() {
 }
 
 function refreshProgress() {
-  const n = SLOTS.filter(s => mealFilled(entry.meals[s.k])).length;
+  const n = SLOTS.filter(s => mealDone(entry.meals[s.k])).length;
   const pend = SLOTS.filter(s => pendingFeel(entry.meals[s.k])).length;
+  $('#ringFg').style.strokeDashoffset = 119.4 * (1 - n / 4);
+  $('#ringTxt').textContent = `${n}/4`;
+  $('#heroTitle').textContent = n === 4 && !pend ? 'Journée complète' : pend ? 'Un ressenti à compléter' : n ? 'Continuez comme ça' : (cur === today() ? 'Commencez votre journée' : 'Rien de noté ce jour-là');
   const nsym = SLOTS.filter(s => symOf(entry.meals[s.k])).length + (symOf(entry.extra) ? 1 : 0);
   $('#progressTxt').textContent = n === 4 && !pend ? 'Journée complète ✓'
-    : `${n} / 4 repas notés` + (pend ? ` · ${pend} ressenti${pend > 1 ? 's' : ''} à compléter` : nsym ? ` · ${nsym} moment${nsym > 1 ? 's' : ''} avec symptômes` : '');
+    : `${n} / 4 repas renseignés` + (pend ? ` · ${pend} ressenti${pend > 1 ? 's' : ''} à compléter` : nsym ? ` · ${nsym} moment${nsym > 1 ? 's' : ''} avec symptômes` : '');
   renderWeek();
 }
 // Bandeau semaine : un anneau par jour (repas notés) + point orange si symptômes
@@ -539,7 +585,7 @@ function renderWeek() {
   const t = today(), d0 = parse(cur), dow = (d0.getDay() + 6) % 7, mon = addDays(cur, -dow);
   $('#week').innerHTML = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(mon, i), e = d === cur ? entry : DAYMAP.get(d);
-    const n = e ? SLOTS.filter(s => mealFilled(e.meals[s.k])).length : 0;
+    const n = e ? SLOTS.filter(s => mealDone(e.meals[s.k])).length : 0;
     const sym = e && (SLOTS.some(s => symOf(e.meals[s.k])) || symOf(e.extra));
     return `<button class="wd ${d === cur ? 'is-cur' : ''} ${d === t ? 'is-today' : ''}" data-d="${d}" ${d > t ? 'disabled' : ''} style="--p:${n / 4}" aria-label="${fmtDayMonth(d)}, ${n} repas sur 4"${d === cur ? ' aria-current="date"' : ''}>
       <small>${'LMMJVSD'[i]}</small><span class="wd__ring"><b>${parse(d).getDate()}</b></span><i class="${sym ? 'sym' : ''}"></i></button>`;
@@ -634,12 +680,13 @@ async function renderHisto() {
   if (!days.length) { list.innerHTML = '<li class="empty">Aucun jour enregistré pour l\'instant.<br>Commencez par l\'onglet Journal.</li>'; return; }
   const shown = days.filter(e => HFILTER === 'all' ? true
     : HFILTER === 'sym' ? SLOTS.some(s => symOf(e.meals[s.k])) || symOf(e.extra)
+    : HFILTER === 'skip' ? SLOTS.some(s => e.meals[s.k].skipped)
     : [...SLOTS.map(s => e.meals[s.k].stress.level), e.extra.stress.level].some(l => l !== null && l >= 3));
   if (!shown.length) { list.innerHTML = '<li class="empty">Aucun jour ne correspond à ce filtre.</li>'; return; }
   list.innerHTML = shown.map((e, i) => {
     const d = parse(e.date);
-    const dots = SLOTS.map(s => { const m = e.meals[s.k]; return `<i class="${mealFilled(m) ? 'on' : ''} ${symOf(m) ? 'sym' : ''}"></i>`; }).join('');
-    const sub = SLOTS.map(s => e.meals[s.k].items.join(', ')).filter(Boolean).join(' · ') || 'Aucun repas noté';
+    const dots = SLOTS.map(s => { const m = e.meals[s.k]; return `<i class="${mealFilled(m) ? 'on' : ''} ${m.skipped ? 'skip' : ''} ${symOf(m) ? 'sym' : ''}"></i>`; }).join('');
+    const sub = SLOTS.map(s => { const m = e.meals[s.k]; return m.skipped ? `${s.short} : sauté` : m.items.join(', '); }).filter(Boolean).join(' · ') || 'Aucun repas noté';
     const nsym = SLOTS.filter(s => symOf(e.meals[s.k])).length + (symOf(e.extra) ? 1 : 0);
     const answered = SLOTS.some(s => e.meals[s.k].sym.has !== null) || e.extra.sym.has !== null;
     const sym = nsym ? `<span class="badge badge--sym">${nsym} × symptômes</span>` : answered ? '<span class="badge badge--ok">Aucun symptôme</span>' : '';
@@ -682,6 +729,8 @@ async function renderPistes() {
       bars(I.tags.slice(0, 6).map(t => ({ label: t.label, w: t.n / I.tags[0].n, color: '#C9191E', n: t.n })), r => `${r.n} fois`)) : '')
     + card('Selon le moment de la journée', 'Part des repas suivis de symptômes.',
       bars(I.slots.filter(s => s.n).map(s => ({ label: s.label, w: s.sym / s.n, color: rateColor(s.sym / s.n), s })), r => `${pct(r.s.sym, r.s.n)} (${r.s.sym}/${r.s.n})`))
+    + (I.skipped.n ? card('Repas sautés', `${I.skipped.n} repas sauté${I.skipped.n > 1 ? 's' : ''} sur la période.` + (I.skipped.reasons.length ? ' Motifs : ' + I.skipped.reasons.map(r => `${esc(r.label.toLowerCase())} (${r.n})`).join(', ') + '.' : ''),
+      bars(I.skipped.bySlot.filter(x => x.n).map(x => ({ label: x.label, w: x.n / I.skipped.n, color: '#8A93A3', n: x.n })), r => `${r.n} fois`)) : '')
     + (I.hi.n && I.lo.n ? card('Stress et symptômes', 'Part des repas suivis de symptômes selon le niveau de stress noté.',
       `<div class="big2"><div><b>${pct(I.hi.sym, I.hi.n)}</b><span>stress 3 à 5<br>(${I.hi.n} repas)</span></div><div><b>${pct(I.lo.sym, I.lo.n)}</b><span>stress 0 à 2<br>(${I.lo.n} repas)</span></div></div>`) : '');
   // les barres « poussent » après l'affichage
@@ -768,13 +817,14 @@ async function buildReport(from, to) {
 
   // Pistes observées sur la période
   const I = insights(all), watch = I.foods.filter(f => f.eaten >= 2).slice(0, 5);
-  if (watch.length || I.tags.length) {
+  if (watch.length || I.tags.length || I.skipped.n) {
     ctx.fillStyle = C.navy; ctx.font = `700 24px ${FONT}`; ctx.fillText('Pistes observées par le patient', M, y);
     ctx.fillStyle = C.muted; ctx.font = `400 18px ${FONT}`; ctx.fillText('(associations à interpréter avec prudence, pas des causes établies)', M + 380, y + 5);
     y += 40;
     const lines = [];
     if (watch.length) lines.push('Aliments le plus souvent suivis de symptômes : ' + watch.map(f => `${f.label} (${f.withSym}/${f.eaten})`).join(', ') + '.');
     if (I.tags.length) lines.push('Symptômes les plus fréquents : ' + I.tags.slice(0, 5).map(t => `${t.label} (${t.n})`).join(', ') + '.');
+    if (I.skipped.n) lines.push(`Repas sautés : ${I.skipped.n} (` + I.skipped.bySlot.filter(x => x.n).map(x => `${x.label.toLowerCase()} ×${x.n}`).join(', ') + ').' + (I.skipped.reasons.length ? ' Motifs : ' + I.skipped.reasons.map(r => `${r.label.toLowerCase()} (${r.n})`).join(', ') + '.' : ''));
     if (I.hi.n && I.lo.n) lines.push(`Repas suivis de symptômes : ${Math.round(I.hi.sym / I.hi.n * 100)} % quand le stress est de 3 à 5, contre ${Math.round(I.lo.sym / I.lo.n * 100)} % quand il est de 0 à 2.`);
     ctx.font = `400 21px ${FONT}`; ctx.fillStyle = C.text;
     for (const l of lines) for (const [j, w] of wrap(ctx, l, CW - 30).entries()) {
@@ -796,6 +846,7 @@ async function buildReport(from, to) {
   function rowsFor(e) {
     const rows = SLOTS.map(s => {
       const m = e.meals[s.k], lines = [];
+      if (m.skipped) lines.push({ t: 'Repas sauté' + (m.skipReason ? ' (' + m.skipReason.toLowerCase() + ')' : ''), muted: true, b: true });
       if (m.items.length) lines.push({ t: m.items.join(', '), b: true });
       if (m.note.trim()) lines.push({ t: m.note.trim(), muted: true });
       if (!lines.length) lines.push({ t: '—', muted: true });
@@ -999,9 +1050,10 @@ async function bindSettings() {
   }
   $('#backup').addEventListener('click', async () => {
     await flushSave();
-    const data = { app: 'ResumFood', version: 2, exportedAt: new Date().toISOString(),
+    const data = { app: 'ResumFood', version: 3, exportedAt: new Date().toISOString(),
       patient: (await getMeta('patient')) || '', doctor: (await getMeta('doctor')) || '', days: await allDays() };
     download(new File([JSON.stringify(data, null, 2)], `ResumFood_sauvegarde_${today()}.json`, { type: 'application/json' }));
+    await setMeta('lastBackup', Date.now()); refreshBackupInfo();
     toast('Sauvegarde enregistrée dans Téléchargements');
   });
   $('#restore').addEventListener('change', async e => {
@@ -1032,6 +1084,16 @@ async function bindSettings() {
   });
 }
 
+// Rappel de sauvegarde : jamais faite, ou plus de 14 jours
+async function refreshBackupInfo() {
+  const last = await getMeta('lastBackup'), n = (await allRaw()).length;
+  const days = last ? Math.floor((Date.now() - last) / 864e5) : null;
+  $('#lastBackup').textContent = last ? `Dernière sauvegarde : ${days === 0 ? "aujourd'hui" : days === 1 ? 'hier' : `il y a ${days} jours`}.` : 'Aucune sauvegarde pour l\'instant.';
+  const show = n >= 3 && (days === null || days >= 14);
+  $('#backupBanner').hidden = !show;
+  if (show) $('#backupBannerTxt').textContent = days === null ? `${n} jours notés, aucune sauvegarde. 1 tap suffit.` : `Dernière sauvegarde il y a ${days} jours.`;
+}
+
 /* =========================================================
    16. Démarrage
    ========================================================= */
@@ -1043,6 +1105,11 @@ $$('#histoFilter .chip').forEach(c => c.addEventListener('click', () => {
 bindJournal();
 bindExport();
 bindSettings();
+// Barre du haut : verre dépoli dès qu'on défile
+const onScroll = () => $('#top').classList.toggle('is-scrolled', window.scrollY > 8);
+window.addEventListener('scroll', onScroll, { passive: true }); onScroll();
+$('#bannerBackup').addEventListener('click', () => $('#backup').click());
+refreshBackupInfo();
 getMeta('tipDone').then(v => { TIP_DONE = !!v; $('#tip').hidden = TIP_DONE; });
 loadDay(today());
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js', { scope: './', updateViaCache: 'none' }).catch(() => {});

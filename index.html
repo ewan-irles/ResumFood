@@ -3,12 +3,14 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#00226C">
+<meta name="theme-color" content="#F4F6FA" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0A0F1C" media="(prefers-color-scheme: dark)">
+<meta name="color-scheme" content="light dark">
 <meta name="description" content="ResumFood : journal alimentaire, symptômes et stress, à montrer à son médecin.">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/svg+xml" href="icons/logo.svg">
 <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
 <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
 <link rel="stylesheet" href="style.css">
 <title>ResumFood</title>
@@ -17,16 +19,12 @@
 
 <a class="skip" href="#main">Aller au contenu</a>
 
-<header class="top">
+<!-- Barre du haut : transparente, se floute au défilement -->
+<header class="top" id="top">
   <div class="top__in">
     <div class="brand">
-      <span class="brand__logo" aria-hidden="true">
-        <svg viewBox="0 0 48 48"><circle cx="24" cy="24" r="12" fill="none" stroke="#fff" stroke-width="3.4"/><path class="brand__check" d="M18.5 24.5l4 4 7.5-8" fill="none" stroke="#2AAFD3" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M7 12v9m-2.5-9v5.5a2.5 2.5 0 005 0V12M7 21v15M41 12c-2.6 1.8-3 6.5-3 10h3v14" fill="none" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
-      </span>
-      <div>
-        <p class="brand__name">ResumFood</p>
-        <p class="brand__tag">Journal alimentaire &amp; bien-être</p>
-      </div>
+      <svg class="brand__mark" viewBox="0 0 512 512" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#0A3A93"/><stop offset="1" stop-color="#00226C"/></linearGradient></defs><rect width="512" height="512" rx="120" fill="url(#lg)"/><path class="brand__plate" d="M336 140 A150 150 0 1 0 404 250" fill="none" stroke="#fff" stroke-width="30" stroke-linecap="round"/><path class="brand__pulse" d="M150 272 H206 L232 214 L270 322 L296 256 H362" fill="none" stroke="#2AAFD3" stroke-width="30" stroke-linecap="round" stroke-linejoin="round"/><path class="brand__leaf" d="M366 190 C362 134 398 100 456 98 C460 156 424 190 366 190 Z" fill="#8DCE42"/></svg>
+      <span class="brand__name">Resum<span>Food</span></span>
     </div>
     <span class="status" id="saveStatus" role="status" aria-live="polite"></span>
   </div>
@@ -35,33 +33,52 @@
 <main id="main">
 
   <!-- ===================== JOURNAL ===================== -->
-  <section class="view is-active" id="view-journal" aria-labelledby="t-journal">
-    <div class="hero">
-      <h1 class="sr" id="t-journal">Journal du jour</h1>
+  <section class="view is-active" id="view-journal" aria-labelledby="dayLabel">
+    <div class="wrap" id="journalWrap">
+
       <div class="datebar">
-        <button class="iconbtn" id="prevDay" aria-label="Jour précédent"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
         <label class="datebar__label">
           <span class="datebar__kicker" id="dayKicker">Aujourd'hui</span>
           <span class="datebar__date" id="dayLabel">—</span>
           <input type="date" id="datePick" class="datebar__input" aria-label="Choisir une date">
         </label>
-        <button class="iconbtn" id="nextDay" aria-label="Jour suivant"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        <div class="datebar__nav">
+          <button class="iconbtn" id="prevDay" aria-label="Jour précédent"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button class="iconbtn" id="nextDay" aria-label="Jour suivant"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
       </div>
-      <div class="week" id="week" role="group" aria-label="Jours de la semaine"></div>
-      <p class="hero__hint" id="progressTxt">0 / 4 repas notés</p>
-    </div>
 
-    <div class="wrap" id="journalWrap">
+      <!-- Carte « journée » : semaine + progression -->
+      <div class="hero">
+        <div class="week" id="week" role="group" aria-label="Jours de la semaine"></div>
+        <div class="hero__sum">
+          <div class="ring" id="dayRing" aria-hidden="true"><svg viewBox="0 0 44 44"><circle class="ring__bg" cx="22" cy="22" r="19"/><circle class="ring__fg" id="ringFg" cx="22" cy="22" r="19"/></svg><b id="ringTxt">0/4</b></div>
+          <div class="hero__txt">
+            <p class="hero__title" id="heroTitle">Commencez votre journée</p>
+            <p class="hero__hint" id="progressTxt">0 / 4 repas notés</p>
+          </div>
+        </div>
+      </div>
+
       <button class="linkbtn" id="goToday" hidden>Revenir à aujourd'hui</button>
+
+      <div class="banner" id="backupBanner" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6l8-3z"/><path d="M9 12l2 2 4-4"/></svg>
+        <div><b>Protégez votre journal</b><span id="backupBannerTxt">Aucune sauvegarde pour l'instant.</span></div>
+        <button class="btn btn--tonal btn--sm" id="bannerBackup">Sauvegarder</button>
+      </div>
+
       <article class="card tip" id="tip" hidden>
         <h2 class="card__title">Comment ça marche</h2>
         <ol>
           <li>Touchez un repas pour l'ouvrir.</li>
-          <li>Touchez vos aliments : l'appli apprend vos habitudes au fil des jours.</li>
+          <li>Touchez vos aliments : l'appli apprend vos habitudes. Pas mangé ? Dites-le en un geste.</li>
           <li>Notez votre ressenti, <b>même quand tout va bien</b> : c'est ce qui fait apparaître les pistes.</li>
         </ol>
-        <button class="btn btn--secondary" id="tipOk">Compris</button>
+        <button class="btn btn--tonal btn--sm" id="tipOk">Compris</button>
       </article>
+
+      <h2 class="section-title">Repas</h2>
       <div id="meals"></div>
 
       <h2 class="section-title">En dehors des repas</h2>
@@ -87,6 +104,7 @@
         <button class="chip is-on" data-f="all">Tous</button>
         <button class="chip" data-f="sym">Avec symptômes</button>
         <button class="chip" data-f="stress">Stress ≥ 3</button>
+        <button class="chip" data-f="skip">Repas sautés</button>
       </div>
       <ul class="histo" id="histoList"></ul>
     </div>
@@ -109,8 +127,8 @@
   <!-- ===================== EXPORT ===================== -->
   <section class="view" id="view-export" aria-labelledby="t-export">
     <div class="wrap">
-      <h1 class="page-title" id="t-export">Export pour le médecin</h1>
-      <p class="lead">Générez un compte rendu clair sur la période de votre choix.</p>
+      <h1 class="page-title" id="t-export">Export</h1>
+      <p class="lead">Un compte rendu clair pour votre médecin, sur la période de votre choix.</p>
 
       <article class="card">
         <h2 class="card__title card__title--solo">Période</h2>
@@ -130,11 +148,11 @@
       <div class="actions">
         <button class="btn btn--primary" id="mkPdf">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6zM14 2v6h6M9 13h6m-6 4h6"/></svg>
-          Générer le PDF
+          PDF
         </button>
-        <button class="btn btn--secondary" id="mkJpg">
+        <button class="btn btn--tonal" id="mkJpg">
           <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 17l-5-5-9 8"/></svg>
-          Générer en JPG
+          JPG
         </button>
       </div>
 
@@ -149,7 +167,7 @@
             <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="M8.2 10.8l7.6-4.4m-7.6 6.8l7.6 4.4"/></svg>
             Partager
           </button>
-          <button class="btn btn--secondary" id="doSave">
+          <button class="btn btn--tonal" id="doSave">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5l5 5 5-5M4 19h16"/></svg>
             Télécharger
           </button>
@@ -173,9 +191,10 @@
         <h2 class="card__title card__title--solo">Sauvegarde</h2>
         <p class="help">Vos données ne quittent jamais ce téléphone. Si vous effacez les données de Chrome ou changez de téléphone, elles sont perdues : faites une sauvegarde régulièrement (dans Drive, par exemple).</p>
         <p class="help" id="persistInfo"></p>
+        <p class="help help--strong" id="lastBackup"></p>
         <div class="actions actions--col">
-          <button class="btn btn--secondary" id="backup">Exporter une sauvegarde (.json)</button>
-          <label class="btn btn--secondary">Restaurer une sauvegarde<input type="file" id="restore" accept="application/json,.json" hidden></label>
+          <button class="btn btn--primary" id="backup">Exporter une sauvegarde (.json)</button>
+          <label class="btn btn--tonal">Restaurer une sauvegarde<input type="file" id="restore" accept="application/json,.json" hidden></label>
         </div>
       </article>
 
@@ -184,30 +203,31 @@
         <button class="btn btn--danger" id="wipe">Effacer toutes les données</button>
       </article>
 
-      <p class="note">ResumFood v2.1. Application personnelle, non officielle. Elle ne remplace pas un avis médical.</p>
+      <p class="note">ResumFood v3.0. Application personnelle, non officielle. Elle ne remplace pas un avis médical.</p>
     </div>
   </section>
 </main>
 
+<!-- Barre d'onglets flottante -->
 <nav class="tabs" aria-label="Navigation principale">
   <button class="tab is-active" data-view="journal" aria-current="page">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M8 8h8M8 12h8M8 16h5"/></svg>
+    <span class="tab__ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="3" width="16" height="18" rx="3"/><path d="M8 8h8M8 12h8M8 16h5"/></svg></span>
     <span>Journal</span>
   </button>
   <button class="tab" data-view="histo">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4m8-4v4"/></svg>
+    <span class="tab__ic"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M3 10h18M8 3v4m8-4v4"/></svg></span>
     <span>Historique</span>
   </button>
   <button class="tab" data-view="pistes">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M7.5 13l2.2-3 2.1 2 2.7-4"/></svg>
+    <span class="tab__ic"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4M7.5 13l2.2-3 2.1 2 2.7-4"/></svg></span>
     <span>Pistes</span>
   </button>
   <button class="tab" data-view="export">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6zM14 2v6h6M12 11v7m-3-3l3 3 3-3"/></svg>
+    <span class="tab__ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h9l5 5v15H6zM14 2v6h6M12 11v7m-3-3l3 3 3-3"/></svg></span>
     <span>Export</span>
   </button>
   <button class="tab" data-view="settings">
-    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+    <span class="tab__ic"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.2"/><circle cx="10" cy="17" r="2.2"/></svg></span>
     <span>Réglages</span>
   </button>
 </nav>

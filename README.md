@@ -2,6 +2,14 @@
 
 Journal alimentaire perso à montrer à son médecin : petit-déjeuner, déjeuner, goûter, dîner, avec le ressenti (symptômes et stress de 0 à 5) **après chaque repas**, et export du compte rendu en **PDF** ou en **JPG**.
 
+## Nouveautés v3
+
+- **Repas sauté** : bouton « Pas mangé » sur chaque repas, avec un motif (pas faim, pas le temps, nausée, volontaire, oubli). Il apparaît dans l'historique, les pistes et le PDF.
+- **Nouveau logo** : assiette, ligne de pouls et feuille, icônes Android adaptatives régénérées.
+- **Interface 2026** : grand titre, carte bento avec anneau de progression, dock flottant en verre dépoli, thème sombre automatique.
+- **Rappel de sauvegarde** : bandeau si aucune sauvegarde depuis 14 jours.
+- **Données conservées** : même adresse, même base IndexedDB ; les anciennes entrées sont migrées sans perte.
+
 ## Nouveautés v2
 
 - **Saisie rapide par cartes** : l'appli apprend vos aliments habituels pour chaque moment de la journée. Un tap sur une carte ajoute l'aliment. Les cartes « Comme hier » et « Habituel » ajoutent un repas entier d'un coup.
